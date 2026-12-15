@@ -1,21 +1,18 @@
 // ==UserScript==
 // @name         大工 WebVPN 切换
 // @namespace    https://github.com/zhchmmx/my-dut
-// @version      0.1.0
+// @version      0.2.0
 // @description  在脚本管理器菜单里点一下，把当前网页切换成学校 WebVPN 地址或切回直连地址。不自动改写任何链接。
 // @match        *://*/*
 // @run-at       document-start
-// @connect      webvpn.dlut.edu.cn
 // @grant        GM_registerMenuCommand
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
-// @grant        GM_xmlhttpRequest
 // ==/UserScript==
 
 // 网瑞达 wengine 网关参数。key 和 iv 是同一个固定值，所以 wrap 可以反向解回来。
 const VPN = 'https://webvpn.dlut.edu.cn';
-const VPN_LOGIN = VPN + '/login?cas_login=true';
 const KEY = 'Wxzxvpn2023key@$';
 const PENDING_KEY = 'pending';
 const PENDING_TTL = 10 * 60 * 1000;
@@ -166,26 +163,11 @@ const GMX = {
   get: key => (typeof GM_getValue === 'function' ? GM_getValue(key) : GM.getValue(key)),
   set: (key, value) => (typeof GM_setValue === 'function' ? GM_setValue(key, value) : GM.setValue(key, value)),
   del: key => (typeof GM_deleteValue === 'function' ? GM_deleteValue(key) : GM.deleteValue(key)),
-  xhr: options => (typeof GM_xmlhttpRequest === 'function' ? GM_xmlhttpRequest(options) : GM.xmlhttpRequest(options)),
 };
 
 // ---------- 菜单命令 ----------
 
-// 网关有没有登录态：未登录时首页会跳到 /login。
-function loggedIn() {
-  return new Promise(resolve => {
-    GMX.xhr({
-      method: 'GET',
-      url: VPN + '/',
-      timeout: 8000,
-      onload: r => resolve(!/\/login/.test(r.finalUrl || '')),
-      onerror: () => resolve(false),
-      ontimeout: () => resolve(false),
-    });
-  });
-}
-
-async function toggle() {
+function toggle() {
   const current = location.href;
 
   if (current.startsWith(VPN)) {
@@ -203,15 +185,11 @@ async function toggle() {
     return;
   }
 
+  // 直接跳隧道地址，没登录态网关自己会跳登录页；
+  // 登录完成回到网关后，由下面的逻辑把目标地址补上。
   const target = wrap(current);
-  if (await loggedIn()) {
-    GMX.del(PENDING_KEY);
-    location.href = target;
-  } else {
-    // 先去网关登录，登录完成回到网关页面后由下面的逻辑打开目标地址。
-    GMX.set(PENDING_KEY, { url: target, at: Date.now() });
-    location.href = VPN_LOGIN;
-  }
+  GMX.set(PENDING_KEY, { url: target, at: Date.now() });
+  location.href = target;
 }
 
 GMX.menu(
@@ -221,10 +199,18 @@ GMX.menu(
 
 // ---------- 登录完成后自动打开目标地址 ----------
 
-if (location.hostname === 'webvpn.dlut.edu.cn' && !location.pathname.startsWith('/login')) {
+const onGateway = location.hostname === 'webvpn.dlut.edu.cn';
+const onLoginPage = location.pathname.startsWith('/login') ||
+  location.pathname.includes('/cas/') ||
+  location.search.includes('cas_login');
+
+if (onGateway && !onLoginPage) {
   const pending = GMX.get(PENDING_KEY);
-  if (pending && Date.now() - pending.at < PENDING_TTL && pending.url !== location.href) {
+  if (pending) {
+    // 落地即清，避免网关把同一地址再弹回来时来回跳。
     GMX.del(PENDING_KEY);
-    location.replace(pending.url);
+    if (Date.now() - pending.at < PENDING_TTL && pending.url !== location.href) {
+      location.replace(pending.url);
+    }
   }
 }
