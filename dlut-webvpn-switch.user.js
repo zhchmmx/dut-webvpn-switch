@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         大工 WebVPN 切换
 // @namespace    https://github.com/zhchmmx/my-dut
-// @version      0.2.0
+// @version      0.3.0
 // @description  在脚本管理器菜单里点一下，把当前网页切换成学校 WebVPN 地址或切回直连地址。不自动改写任何链接。
 // @match        *://*/*
 // @run-at       document-start
+// @updateURL    https://cdn.jsdelivr.net/gh/zhchmmx/dut-webvpn-switch@main/dlut-webvpn-switch.user.js
+// @downloadURL  https://cdn.jsdelivr.net/gh/zhchmmx/dut-webvpn-switch@main/dlut-webvpn-switch.user.js
 // @grant        GM_registerMenuCommand
 // @grant        GM_getValue
 // @grant        GM_setValue
